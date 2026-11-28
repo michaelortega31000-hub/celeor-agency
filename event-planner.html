@@ -195,7 +195,7 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
                  lieu:'lieu', adresse:'adresse', nb_invites:'invités', notes:'notes', contact_sur_place:'contact sur place' };
   var P_STATUTS = { invite:'Invité', confirme:'Confirmé', correction_demandee:'Correction demandée', retire:'Retiré' };
   var P_BADGE = { invite:'submitted', confirme:'approved', correction_demandee:'action_required', retire:'draft' };
-  var COLS_P = 'id,nom,email,mission,arrivee,consignes,statut,message_presta,revoque_le,derniere_visite,jeton_expire_le,created_at';
+  var COLS_P = 'id,nom,email,mission,arrivee,consignes,statut,message_presta,revoque_le,derniere_visite,jeton_expire_le,emails_refuses_le,created_at';
   var EVT = null, PRESTAS = [];
   var D_STATUTS = { recu:'Reçu', valide:'Validé', a_corriger:'À corriger' };
   var D_PARTAGE = { organisation:'Organisation seulement', tous:'Tous les prestataires', prestataire:'Prestataire' };
@@ -314,9 +314,30 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
 
   /* ── Prestataires ── */
   function lienDe(jeton){ return location.origin + '/mission.html#t=' + jeton; }
-  function boiteLien(jeton){
-    return '<div class="ep-lien"><input type="text" readonly value="'+esc(lienDe(jeton))+'"><button class="btn small" type="button" data-copier>Copier</button></div>' +
-      '<div class="ep-alerte">Copiez ce lien maintenant et envoyez-le au prestataire : il ne s\'affichera plus. En cas de perte, créez un nouveau lien.</div>';
+  function boiteLien(jeton, p){
+    var mail = p && p.email && !p.emails_refuses_le;
+    return '<div class="ep-lien"><input type="text" readonly value="'+esc(lienDe(jeton))+'"><button class="btn small" type="button" data-copier>Copier</button>' +
+      (mail ? '<button class="btn small" type="button" data-envoyer="'+esc(jeton)+'">Envoyer par e-mail</button>' : '') + '</div>' +
+      '<div class="ep-alerte">Copiez ce lien maintenant' + (mail ? ' ou envoyez-le par e-mail' : ' et envoyez-le au prestataire') + ' : il ne s\'affichera plus. En cas de perte, créez un nouveau lien.</div>';
+  }
+  var ENVOI_MSG = {
+    test: ['ok', 'Mode test : l\'e-mail est parti vers l\'adresse de test de Celeor, pas chez le prestataire.'],
+    envoye: ['ok', '✔ Invitation envoyée par e-mail.'],
+    non_envoye: ['err', 'L\'envoi des e-mails est coupé pour l\'instant. Copiez le lien.'],
+    refuse: ['err', 'Ce prestataire a demandé à ne plus recevoir d\'e-mails. Copiez le lien.'],
+    adresse_absente: ['err', 'Aucune adresse e-mail valide pour ce prestataire.'],
+    echec: ['err', 'L\'e-mail n\'a pas pu partir. Copiez le lien.']
+  };
+  function brancherEnvoi(root){
+    root.querySelectorAll('[data-envoyer]').forEach(function(b){ b.onclick = function(){
+      var pid = b.closest('.ep-presta').getAttribute('data-id'), m = $('p-msg');
+      b.disabled = true; msg(m, '', 'Envoi…');
+      sb.rpc('ep_envoyer_invitation', { p_prestataire: pid, p_jeton: b.getAttribute('data-envoyer') }).then(function(r){
+        if(r.error){ b.disabled = false; return msg(m, 'err', erreurLisible(r.error)); }
+        var x = ENVOI_MSG[r.data] || ['err', 'Réponse inattendue : ' + r.data];
+        msg(m, x[0], x[1]); b.textContent = x[0] === 'ok' ? 'Envoyé ✔' : 'Non envoyé';
+      });
+    }; });
   }
   function brancherCopie(root){
     root.querySelectorAll('[data-copier]').forEach(function(b){ b.onclick = function(){
@@ -331,20 +352,20 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
       var actifs = PRESTAS.filter(function(p){ return p.statut !== 'retire'; });
       $('p-liste').innerHTML = PRESTAS.length ? PRESTAS.map(function(p){
         var lienCoupe = !!p.revoque_le, expire = p.jeton_expire_le && new Date(p.jeton_expire_le) < new Date();
-        var infos = [p.mission, p.arrivee ? 'Arrivée : ' + p.arrivee : '', p.email].filter(Boolean).map(esc).join(' · ');
+        var infos = [p.mission, p.arrivee ? 'Arrivée : ' + p.arrivee : '', p.email, p.emails_refuses_le ? 'E-mails refusés' : ''].filter(Boolean).map(esc).join(' · ');
         var etatLien = lienCoupe ? 'Lien coupé' : expire ? 'Lien expiré' : (p.derniere_visite ? 'Lien ouvert le ' + new Date(p.derniere_visite).toLocaleString('fr-FR', { dateStyle:'short', timeStyle:'short' }) : 'Lien pas encore ouvert');
         return '<div class="ep-presta" data-id="'+esc(p.id)+'"><div class="top"><b>'+esc(p.nom)+'</b><span class="badge '+(P_BADGE[p.statut]||'draft')+'">'+esc(P_STATUTS[p.statut]||p.statut)+'</span></div>' +
           (infos ? '<small>'+infos+'</small>' : '') +
           (p.statut === 'correction_demandee' && p.message_presta ? '<div class="ep-alerte">Correction demandée : « '+esc(p.message_presta)+' »</div>' : '') +
           '<small>'+esc(etatLien)+'</small>' +
-          (lienPour === p.id ? boiteLien(jeton) : '') +
+          (lienPour === p.id ? boiteLien(jeton, p) : '') +
           '<div class="btn-row">' +
             (p.statut !== 'retire' ? '<button class="btn small" type="button" data-act="lien">Nouveau lien</button>' : '') +
             (p.statut !== 'retire' && !lienCoupe ? '<button class="btn small" type="button" data-act="couper">Couper le lien</button>' : '') +
             (p.statut === 'retire' ? '<button class="btn small" type="button" data-act="reintegrer">Réintégrer</button>' : '<button class="btn small danger" type="button" data-act="retirer">Retirer</button>') +
           '</div></div>';
       }).join('') : '<div class="empty" style="padding:16px">Aucun prestataire invité pour l\'instant.</div>';
-      brancherCopie($('p-liste'));
+      brancherCopie($('p-liste')); brancherEnvoi($('p-liste'));
       $('p-liste').querySelectorAll('[data-act]').forEach(function(b){ b.onclick = function(){ actionPresta(id, b.closest('.ep-presta').getAttribute('data-id'), b.getAttribute('data-act'), b); }; });
       // menu des tâches
       var sel = $('form-tache').elements.prestataire_id, cur = sel.value;
@@ -380,7 +401,7 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
       sb.rpc('ep_inviter_prestataire', { p_evenement: id, p: d }).then(function(r){
         b.disabled = false;
         if(r.error) return msg(m, 'err', erreurLisible(r.error));
-        f.reset(); $('p-ajout').open = false; msg(m, 'ok', '✔ Prestataire invité. Copiez son lien ci-dessous.');
+        f.reset(); $('p-ajout').open = false; msg(m, 'ok', '✔ Prestataire invité. Copiez son lien ou envoyez-le par e-mail ci-dessous.');
         chargerPrestas(id, r.data.id, r.data.jeton).then(function(){ return chargerJournal(id); });
       });
     };

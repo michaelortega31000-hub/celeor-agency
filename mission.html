@@ -16,6 +16,8 @@
   .m-taches li.fait span{ text-decoration:line-through; opacity:.6; }
   .m-taches small{ color:var(--gray2); font-size:12px; margin-left:auto; }
   textarea{ min-height:90px; }
+  .m-stop{ text-align:center; margin:18px 0 0; font-size:13px; color:var(--gray2); }
+  .lien-discret{ background:none; border:0; padding:0; color:var(--gray2); text-decoration:underline; cursor:pointer; font:inherit; }
 </style>
 </head>
 <body>
@@ -62,6 +64,8 @@
       <ul class="m-taches" id="taches"></ul>
       <div class="form-msg" id="t-msg"></div>
     </div>
+
+    <p class="m-stop"><button class="lien-discret" type="button" id="stop-emails">Ne plus recevoir d'e-mails pour cette mission</button><span id="stop-ok" class="hidden">Vous ne recevez plus d'e-mails pour cette mission.</span></p>
   </div>
 
   <div class="notice" style="margin-top:24px">Vous êtes prestataire événementiel ? <a href="connexion.html#inscription">Créez votre profil Celeor</a> pour être visible des organisateurs.</div>
@@ -139,6 +143,13 @@
         .then(function(url){ b.disabled = false; if(w) w.location = url; else location.href = url; })
         .catch(function(err){ b.disabled = false; if(w) w.close(); msg($('d-msg'), 'err', err.message); });
     }; });
+    var refuse = !!(v.moi && v.moi.emails_refuses);
+    $('stop-emails').classList.toggle('hidden', refuse); $('stop-ok').classList.toggle('hidden', !refuse);
+    $('stop-emails').onclick = function(){
+      if(!window.confirm('Ne plus recevoir d\'e-mails pour cette mission ? Votre page reste accessible avec ce lien.')) return;
+      this.disabled = true;
+      appel('ep_presta_refuser_emails', { p_jeton: jeton }).then(charger).catch(function(err){ $('stop-emails').disabled = false; window.alert(err.message); });
+    };
     $('contenu').classList.remove('hidden');
   }
   function charger(){ return appel('ep_vue_prestataire', { p_jeton: jeton }).then(afficher); }

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Event planner — Celeor Agency</title>
+<meta name="description" content="Celeor Event planner : le dossier partagé de votre événement.">
+<meta name="robots" content="noindex, nofollow">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="compte.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+  .ep-list{ display:grid; gap:10px; }
+  .ep-item{ display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 16px;
+    border:1px solid var(--border); border-radius:10px; text-decoration:none; color:inherit; }
+  .ep-item:hover{ border-color:var(--gold3); }
+  .ep-item b{ display:block; font-size:15px; }
+  .ep-item small{ color:var(--gray2); font-size:12px; }
+  .ep-journal{ list-style:none; padding:0; margin:0; font-size:13px; }
+  .ep-journal li{ padding:8px 0; border-bottom:1px solid var(--border); color:var(--gray); }
+  .ep-journal li time{ color:var(--gray2); font-size:11px; margin-right:8px; }
+  textarea{ min-height:90px; }
+</style>
+</head>
+<body>
+
+
+<nav>
+  <a href="index.html" class="logo">
+    <img src="logo.svg" alt="Celeor Agency" class="logo-img">
+  </a>
+  <div class="nav-right"><button class="btn-menu" id="menu-toggle" onclick="toggleMenu()" aria-label="Ouvrir le menu" aria-expanded="false"><span class="burger"><i></i><i></i><i></i></span><span class="btn-menu-label">Menu</span></button></div>
+</nav>
+<div class="menu-overlay" id="menu-overlay" onclick="closeMenu()"></div>
+<div class="menu-panel" id="menu-panel" role="dialog" aria-label="Navigation du site">
+  <div class="menu-grid">
+    <div class="menu-col">
+      <div class="menu-col-title">Découvrir</div>
+      <a href="index.html#how">Comment ça marche<span>Le parcours en 4 étapes</span></a>
+      <a href="index.html#categories">Catégories<span>Musique, spectacle, photo, animation…</span></a>
+      <a href="catalogue.html">Catalogue complet<span>Tous les talents disponibles</span></a>
+    </div>
+    <div class="menu-col">
+      <div class="menu-col-title">Réserver</div>
+      <a href="appel-offres.html">Publier un appel d'offres<span>Décrivez votre événement, les talents répondent</span></a>
+      <a href="index.html#booking">Demander un devis<span>Réponse sous 24h</span></a>
+      <a href="contact.html">Nous contacter<span>Une question ? On répond</span></a>
+      <a href="contact.html?sujet=prestataire">Devenir prestataire<span>Rejoindre la communauté</span></a>
+      <a href="parrainage.html">Parrainage<span>Recommandez un talent, touchez une commission</span></a>
+    </div>
+    <div class="menu-col">
+      <div class="menu-col-title">Celeor Agency</div>
+      <a href="index.html#fondatrice">La fondatrice<span>Roxanne, CEO</span></a>
+      <a href="index.html#podcast">Podcast &amp; tarifs<span>Nos formules d'accompagnement</span></a>
+      <a href="legal.html">Mentions légales<span>CGU, confidentialité</span></a>
+    </div>
+  </div>
+</div>
+<script>
+function openMenu(){document.getElementById('menu-panel').classList.add('open');
+ document.getElementById('menu-overlay').classList.add('open');
+ var b=document.getElementById('menu-toggle');b.classList.add('is-open');b.setAttribute('aria-expanded','true');}
+function closeMenu(){document.getElementById('menu-panel').classList.remove('open');
+ document.getElementById('menu-overlay').classList.remove('open');
+ var b=document.getElementById('menu-toggle');b.classList.remove('is-open');b.setAttribute('aria-expanded','false');}
+function toggleMenu(){document.getElementById('menu-panel').classList.contains('open')?closeMenu():openMenu();}
+document.querySelectorAll('#menu-panel a').forEach(function(a){a.addEventListener('click',closeMenu);});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeMenu();});
+window.addEventListener('scroll',function(){if(document.getElementById('menu-panel').classList.contains('open'))closeMenu();},{passive:true});
+</script>
+
+
+
+<div class="page">
+  <div class="section-tag">Event planner · version test</div>
+  <h1 id="titre">Vos <span class="hl">dossiers événement</span></h1>
+  <p class="page-sub" id="sous-titre">Chargement…</p>
+
+  <!-- Liste + création -->
+  <div id="vue-liste" class="hidden">
+    <div class="step-card">
+      <div class="step-head"><h2>Mes dossiers</h2><span class="badge draft" id="nb-dossiers">0</span></div>
+      <div class="ep-list" id="liste"></div>
+      <div class="btn-row"><button class="btn primary" type="button" id="btn-nouveau">Créer un dossier</button></div>
+    </div>
+
+    <div class="step-card hidden" id="card-creer">
+      <div class="step-head"><h2>Nouveau dossier</h2></div>
+      <form id="form-creer" novalidate></form>
+    </div>
+  </div>
+
+  <!-- Un dossier -->
+  <div id="vue-dossier" class="hidden">
+    <div class="btn-row" style="margin-top:0"><a class="btn small" href="event-planner.html">← Tous mes dossiers</a></div>
+    <div class="step-card">
+      <div class="step-head"><h2 id="d-titre">Dossier</h2><span class="badge" id="d-statut"></span></div>
+      <p class="hint" id="d-orga"></p>
+      <form id="form-dossier" novalidate></form>
+    </div>
+    <div class="step-card">
+      <div class="step-head"><h2>Prestataires, tâches, documents</h2><span class="badge draft">Bientôt</span></div>
+      <p class="hint">Les invitations de prestataires, les tâches et les documents arrivent dans les prochaines étapes.</p>
+    </div>
+    <div class="step-card">
+      <div class="step-head"><h2>Historique</h2></div>
+      <ul class="ep-journal" id="journal"></ul>
+    </div>
+  </div>
+
+  <!-- Pas d'organisation -->
+  <div id="vue-orga" class="hidden">
+    <div class="step-card">
+      <div class="step-head"><h2>Une étape avant de commencer</h2></div>
+      <p class="hint">Pour ouvrir un dossier événement, complétez d'abord votre fiche organisateur (entreprise, CSE, association, particulier…).</p>
+      <div class="btn-row"><a class="btn primary" href="espace.html#card-orga">Compléter ma fiche organisateur</a></div>
+    </div>
+  </div>
+</div>
+
+<footer>© 2026 Celeor Agency — <a href="index.html">Retour à l'accueil</a> · <a href="legal.html">Mentions légales &amp; confidentialité</a></footer>
+
+<script src="celeor-auth.js"></script>
+<script>
+(function(){
+  'use strict';
+  var C, sb;
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function show(id){ ['vue-liste','vue-dossier','vue-orga'].forEach(function(v){ $(v).classList.toggle('hidden', v!==id); }); }
+  function msg(el, type, txt){ el.className = 'form-msg ' + type; el.textContent = txt; }
+
+  var STATUTS = { brouillon:'Brouillon', en_preparation:'En préparation', confirme:'Confirmé', termine:'Terminé', annule:'Annulé' };
+  var BADGE = { brouillon:'draft', en_preparation:'submitted', confirme:'approved', termine:'approved', annule:'rejected' };
+  var TYPES = ['Mariage','Événement corporate','Soirée privée','Festival','Anniversaire','Séminaire','Autre'];
+  var CHAMPS = { titre:'titre', type_evenement:'type', date_debut:'date', heure_debut:'heure', date_fin:'date de fin',
+                 lieu:'lieu', adresse:'adresse', nb_invites:'invités', notes:'notes' };
+
+  function dateFr(d){ if(!d) return 'Date à définir'; var p = d.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
+  function nomOrga(o){ return o ? (o.nom_affiche || o.raison_sociale || '') : ''; }
+
+  function formHtml(e, avecStatut){
+    e = e || {};
+    var opts = TYPES.map(function(t){ return '<option'+(e.type_evenement===t?' selected':'')+'>'+esc(t)+'</option>'; }).join('');
+    var st = avecStatut ? '<div><label>Statut</label><select name="statut">' + Object.keys(STATUTS).map(function(k){
+      return '<option value="'+k+'"'+(e.statut===k?' selected':'')+'>'+STATUTS[k]+'</option>'; }).join('') + '</select></div>' : '<div></div>';
+    return '' +
+      '<div class="frow full"><div><label>Nom de l\'événement *</label><input type="text" name="titre" maxlength="140" required value="'+esc(e.titre)+'" placeholder="Ex. : Mariage Claire &amp; Hugo"></div></div>' +
+      '<div class="frow"><div><label>Type</label><select name="type_evenement"><option value="">Choisir…</option>'+opts+'</select></div>' + st + '</div>' +
+      '<div class="frow three"><div><label>Date</label><input type="date" name="date_debut" value="'+esc(e.date_debut)+'"></div>' +
+        '<div><label>Heure de début</label><input type="time" name="heure_debut" value="'+esc((e.heure_debut||'').slice(0,5))+'"></div>' +
+        '<div><label>Date de fin</label><input type="date" name="date_fin" value="'+esc(e.date_fin)+'"></div></div>' +
+      '<div class="frow"><div><label>Lieu</label><input type="text" name="lieu" maxlength="200" value="'+esc(e.lieu)+'" placeholder="Ville ou nom du lieu"></div>' +
+        '<div><label>Nombre d\'invités</label><input type="number" name="nb_invites" min="0" max="100000" value="'+esc(e.nb_invites)+'"></div></div>' +
+      '<div class="frow full"><div><label>Adresse</label><input type="text" name="adresse" maxlength="300" value="'+esc(e.adresse)+'"></div></div>' +
+      '<div class="frow full"><div><label>Notes</label><textarea name="notes" maxlength="5000">'+esc(e.notes)+'</textarea></div></div>' +
+      '<div class="btn-row"><button class="btn primary" type="submit">'+(avecStatut?'Enregistrer':'Créer le dossier')+'</button></div>' +
+      '<div class="form-msg" data-msg></div>';
+  }
+  function lireForm(f){
+    var d = {};
+    ['titre','type_evenement','date_debut','heure_debut','date_fin','lieu','adresse','nb_invites','notes','statut'].forEach(function(k){
+      if(f.elements[k]) d[k] = f.elements[k].value.trim();
+    });
+    return d;
+  }
+  function erreurLisible(e){
+    var m = (e && e.message) || String(e);
+    if(/ORGA_MANQUANTE/.test(m)) return 'Complétez d\'abord votre fiche organisateur dans Mon espace.';
+    if(/evenements_dates_ok/.test(m)) return 'La date de fin doit être après la date de début.';
+    if(/titre/.test(m) && /check/i.test(m)) return 'Le nom de l\'événement doit faire entre 2 et 140 caractères.';
+    return 'Enregistrement impossible : ' + m;
+  }
+
+  /* ── Liste ── */
+  function chargerListe(){
+    show('vue-liste');
+    $('sous-titre').textContent = C.isAdmin ? 'Vue administrateur : tous les dossiers.' : 'Retrouvez vos événements depuis n\'importe quel appareil.';
+    return sb.from('evenements').select('*, organisations(raison_sociale, nom_affiche)').order('date_debut', { ascending: true, nullsFirst: false })
+      .then(function(r){
+        if(r.error) return sb.from('evenements').select('*').order('date_debut', { ascending: true, nullsFirst: false });
+        return r;
+      })
+      .then(function(r){
+        if(r.error) throw r.error;
+        var rows = r.data || [];
+        $('nb-dossiers').textContent = rows.length;
+        $('liste').innerHTML = rows.length ? rows.map(function(e){
+          return '<a class="ep-item" href="event-planner.html?id='+encodeURIComponent(e.id)+'"><span><b>'+esc(e.titre)+'</b><small>'+
+            esc(dateFr(e.date_debut))+(e.lieu?' · '+esc(e.lieu):'')+(C.isAdmin && e.organisations ? ' · '+esc(nomOrga(e.organisations)):'')+
+            '</small></span><span class="badge '+(BADGE[e.statut]||'draft')+'">'+esc(STATUTS[e.statut]||e.statut)+'</span></a>';
+        }).join('') : '<div class="empty">Aucun dossier pour l\'instant.</div>';
+      });
+  }
+
+  function initCreation(){
+    var f = $('form-creer'); f.innerHTML = formHtml(null, false);
+    $('btn-nouveau').onclick = function(){ $('card-creer').classList.remove('hidden'); f.elements.titre.focus(); };
+    f.onsubmit = function(ev){
+      ev.preventDefault();
+      var d = lireForm(f), m = f.querySelector('[data-msg]'), b = f.querySelector('button[type=submit]');
+      if(d.titre.length < 2) return msg(m, 'err', 'Indiquez le nom de l\'événement.');
+      b.disabled = true; msg(m, '', 'Création…');
+      sb.rpc('ep_creer_evenement', { p: d }).then(function(r){
+        b.disabled = false;
+        if(r.error) return msg(m, 'err', erreurLisible(r.error));
+        location.href = 'event-planner.html?id=' + encodeURIComponent(r.data);
+      });
+    };
+  }
+
+  /* ── Dossier ── */
+  function chargerDossier(id){
+    show('vue-dossier');
+    return sb.from('evenements').select('*, organisations(raison_sociale, nom_affiche)').eq('id', id).maybeSingle()
+      .then(function(r){ if(r.error) return sb.from('evenements').select('*').eq('id', id).maybeSingle(); return r; })
+      .then(function(r){
+        if(r.error) throw r.error;
+        var e = r.data;
+        if(!e){ $('sous-titre').textContent = 'Ce dossier n\'existe pas ou vous n\'y avez pas accès.'; $('vue-dossier').classList.add('hidden'); return; }
+        $('titre').innerHTML = esc(e.titre);
+        $('sous-titre').textContent = dateFr(e.date_debut) + (e.lieu ? ' · ' + e.lieu : '');
+        $('d-titre').textContent = 'Informations';
+        $('d-statut').className = 'badge ' + (BADGE[e.statut]||'draft'); $('d-statut').textContent = STATUTS[e.statut] || e.statut;
+        $('d-orga').textContent = e.organisations ? 'Organisation : ' + nomOrga(e.organisations) : '';
+        var f = $('form-dossier'); f.innerHTML = formHtml(e, true);
+        f.onsubmit = function(ev){
+          ev.preventDefault();
+          var d = lireForm(f), m = f.querySelector('[data-msg]'), b = f.querySelector('button[type=submit]');
+          if(d.titre.length < 2) return msg(m, 'err', 'Indiquez le nom de l\'événement.');
+          Object.keys(d).forEach(function(k){ if(d[k] === '') d[k] = null; });
+          if(d.nb_invites !== null) d.nb_invites = parseInt(d.nb_invites, 10);
+          b.disabled = true; msg(m, '', 'Enregistrement…');
+          sb.from('evenements').update(d).eq('id', id).select('id').then(function(u){
+            b.disabled = false;
+            if(u.error) return msg(m, 'err', erreurLisible(u.error));
+            if(!u.data || !u.data.length) return msg(m, 'err', 'Modification refusée.');
+            msg(m, 'ok', '✔ Enregistré.'); chargerDossier(id);
+          });
+        };
+        return chargerJournal(id);
+      });
+  }
+  function chargerJournal(id){
+    return sb.from('evenement_journal').select('action, details, created_at').eq('evenement_id', id).order('created_at', { ascending: false }).limit(50)
+      .then(function(r){
+        var rows = (r.data || []);
+        $('journal').innerHTML = rows.length ? rows.map(function(j){
+          var t = new Date(j.created_at).toLocaleString('fr-FR', { dateStyle:'short', timeStyle:'short' }), txt;
+          if(j.action === 'creation') txt = 'Dossier créé';
+          else if(j.action === 'statut') txt = 'Statut : ' + (STATUTS[j.details.avant]||j.details.avant) + ' → ' + (STATUTS[j.details.apres]||j.details.apres);
+          else if(j.action === 'modification') txt = 'Modifié : ' + (j.details.champs||[]).map(function(c){ return CHAMPS[c]||c; }).join(', ');
+          else txt = j.action;
+          return '<li><time>'+esc(t)+'</time>'+esc(txt)+'</li>';
+        }).join('') : '<li>Aucune activité.</li>';
+      });
+  }
+
+  /* ── Démarrage ── */
+  window.celeor.requireAuth().then(function(c){
+    C = c; sb = C.sb;
+    var id = new URLSearchParams(location.search).get('id');
+    var p;
+    if(id && /^[0-9a-f-]{36}$/i.test(id)) p = chargerDossier(id);
+    else if(C.isAdmin) { initCreation(); p = chargerListe(); }
+    else p = sb.from('organisation_membres').select('organisation_id').eq('user_id', C.user.id).limit(1).then(function(r){
+      if(!r.error && (!r.data || !r.data.length)){ show('vue-orga'); $('sous-titre').textContent = ''; return; }
+      initCreation(); return chargerListe();
+    });
+    p.catch(function(e){ $('sous-titre').textContent = 'Chargement impossible : ' + ((e && e.message) || e); });
+  });
+})();
+</script>
+</body>
+</html>

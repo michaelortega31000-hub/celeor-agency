@@ -51,6 +51,12 @@
       </div>
     </div>
 
+    <div class="step-card hidden" id="card-docs">
+      <div class="step-head"><h2>Vos documents</h2></div>
+      <ul class="m-taches" id="docs"></ul>
+      <div class="form-msg" id="d-msg"></div>
+    </div>
+
     <div class="step-card" id="card-taches">
       <div class="step-head"><h2>Vos tâches</h2></div>
       <ul class="m-taches" id="taches"></ul>
@@ -67,6 +73,7 @@
 (function(){
   'use strict';
   var URL_API = 'https://joctwxwwczrhxkbhsnim.supabase.co/rest/v1/rpc/';
+  var URL_DOC = 'https://joctwxwwczrhxkbhsnim.supabase.co/functions/v1/ep-document';
   var CLE = 'sb_publishable_q9sVpL2BOOAixuLu0MouZA_otgUHs4D'; // clé publique (la même que le reste du site)
   var $ = function(id){ return document.getElementById(id); };
   function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -117,6 +124,20 @@
       c.disabled = true;
       appel('ep_tache_prestataire', { p_jeton: jeton, p_tache: c.getAttribute('data-t'), p_fait: c.checked })
         .then(charger).catch(function(err){ c.disabled = false; msg($('t-msg'), 'err', err.message); });
+    }; });
+    var docs = v.documents || [];
+    $('card-docs').classList.toggle('hidden', !docs.length);
+    $('docs').innerHTML = docs.map(function(x){
+      var t = x.taille ? (x.taille > 1048576 ? (x.taille/1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(x.taille/1024)) + ' Ko') : '';
+      return '<li><button class="btn small" type="button" data-doc="'+esc(x.id)+'">Ouvrir</button><span>'+esc(x.nom)+'</span>'+(t ? '<small>'+t+'</small>' : '')+'</li>';
+    }).join('');
+    $('docs').querySelectorAll('[data-doc]').forEach(function(b){ b.onclick = function(){
+      var w = window.open('', '_blank'); b.disabled = true;
+      fetch(URL_DOC, { method: 'POST', headers: { 'Content-Type': 'application/json', 'apikey': CLE },
+        body: JSON.stringify({ jeton: jeton, document: b.getAttribute('data-doc') }) })
+        .then(function(r){ return r.json().then(function(d){ if(!r.ok || !d.url) throw new Error(d.erreur || 'Document indisponible'); return d.url; }); })
+        .then(function(url){ b.disabled = false; if(w) w.location = url; else location.href = url; })
+        .catch(function(err){ b.disabled = false; if(w) w.close(); msg($('d-msg'), 'err', err.message); });
     }; });
     $('contenu').classList.remove('hidden');
   }

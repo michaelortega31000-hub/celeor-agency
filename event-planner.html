@@ -21,6 +21,17 @@
   .ep-journal li{ padding:8px 0; border-bottom:1px solid var(--border); color:var(--gray); }
   .ep-journal li time{ color:var(--gray2); font-size:11px; margin-right:8px; }
   textarea{ min-height:90px; }
+  .ep-presta{ border:1px solid var(--border); border-radius:10px; padding:12px 14px; display:grid; gap:6px; }
+  .ep-presta .top{ display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap; }
+  .ep-presta small{ color:var(--gray2); font-size:12px; }
+  .ep-presta .btn-row{ margin-top:4px; }
+  .ep-lien{ display:flex; gap:8px; margin-top:6px; } .ep-lien input{ flex:1; font-size:12px; }
+  .ep-alerte{ font-size:13px; color:#c9b3f5; }
+  .ep-taches{ list-style:none; padding:0; margin:0 0 12px; display:grid; gap:6px; }
+  .ep-taches li{ display:flex; gap:10px; align-items:center; font-size:14px; }
+  .ep-taches li.fait span{ text-decoration:line-through; opacity:.6; }
+  .ep-taches small{ color:var(--gray2); font-size:12px; margin-left:auto; text-align:right; }
+  details > summary{ list-style:none; cursor:pointer; } details > summary::-webkit-details-marker{ display:none; }
 </style>
 </head>
 <body>
@@ -100,8 +111,37 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
       <form id="form-dossier" novalidate></form>
     </div>
     <div class="step-card">
-      <div class="step-head"><h2>Prestataires, tâches, documents</h2><span class="badge draft">Bientôt</span></div>
-      <p class="hint">Les invitations de prestataires, les tâches et les documents arrivent dans les prochaines étapes.</p>
+      <div class="step-head"><h2>Prestataires</h2><span class="badge draft" id="p-formule">Découverte</span></div>
+      <p class="hint">Chaque prestataire reçoit un lien personnel, sans compte à créer. Il n'y voit que sa mission, le dossier et ses tâches.</p>
+      <div class="ep-list" id="p-liste"></div>
+      <div class="form-msg" id="p-msg"></div>
+      <details id="p-ajout" style="margin-top:12px">
+        <summary class="btn primary small">Inviter un prestataire</summary>
+        <form id="form-presta" novalidate style="margin-top:12px">
+          <div class="frow"><div><label>Nom *</label><input type="text" name="nom" maxlength="120" required placeholder="Ex. : Studio Lumière"></div>
+            <div><label>E-mail</label><input type="email" name="email" maxlength="200"></div></div>
+          <div class="frow"><div><label>Mission</label><input type="text" name="mission" maxlength="300" placeholder="Ex. : photos de la cérémonie"></div>
+            <div><label>Arrivée</label><input type="text" name="arrivee" maxlength="120" placeholder="Ex. : 14h00, entrée des artistes"></div></div>
+          <div class="frow full"><div><label>Consignes pour ce prestataire</label><textarea name="consignes" maxlength="3000"></textarea></div></div>
+          <div class="btn-row"><button class="btn primary" type="submit">Créer le lien d'invitation</button></div>
+        </form>
+      </details>
+      <div id="p-admin" class="hidden" style="margin-top:14px">
+        <label>Formule de l'organisation (administration)</label>
+        <div class="btn-row" style="margin-top:6px"><select id="p-formule-select"><option value="decouverte">Découverte (3 prestataires)</option><option value="pro">Pro (illimité)</option></select>
+        <button class="btn small" type="button" id="p-formule-btn">Appliquer</button></div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-head"><h2>Tâches</h2></div>
+      <ul class="ep-taches" id="t-liste"></ul>
+      <form id="form-tache" novalidate>
+        <div class="frow three"><div><label>Nouvelle tâche *</label><input type="text" name="titre" maxlength="200" placeholder="Ex. : envoyer la playlist"></div>
+          <div><label>Échéance</label><input type="date" name="echeance"></div>
+          <div><label>Pour</label><select name="prestataire_id"><option value="">L'organisation</option></select></div></div>
+        <div class="btn-row"><button class="btn small" type="submit">Ajouter la tâche</button></div>
+        <div class="form-msg" data-msg></div>
+      </form>
     </div>
     <div class="step-card">
       <div class="step-head"><h2>Historique</h2></div>
@@ -135,7 +175,11 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
   var BADGE = { brouillon:'draft', en_preparation:'submitted', confirme:'approved', termine:'approved', annule:'rejected' };
   var TYPES = ['Mariage','Événement corporate','Soirée privée','Festival','Anniversaire','Séminaire','Autre'];
   var CHAMPS = { titre:'titre', type_evenement:'type', date_debut:'date', heure_debut:'heure', date_fin:'date de fin',
-                 lieu:'lieu', adresse:'adresse', nb_invites:'invités', notes:'notes' };
+                 lieu:'lieu', adresse:'adresse', nb_invites:'invités', notes:'notes', contact_sur_place:'contact sur place' };
+  var P_STATUTS = { invite:'Invité', confirme:'Confirmé', correction_demandee:'Correction demandée', retire:'Retiré' };
+  var P_BADGE = { invite:'submitted', confirme:'approved', correction_demandee:'action_required', retire:'draft' };
+  var COLS_P = 'id,nom,email,mission,arrivee,consignes,statut,message_presta,revoque_le,derniere_visite,jeton_expire_le,created_at';
+  var EVT = null, PRESTAS = [];
 
   function dateFr(d){ if(!d) return 'Date à définir'; var p = d.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
   function nomOrga(o){ return o ? (o.nom_affiche || o.raison_sociale || '') : ''; }
@@ -154,13 +198,14 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
       '<div class="frow"><div><label>Lieu</label><input type="text" name="lieu" maxlength="200" value="'+esc(e.lieu)+'" placeholder="Ville ou nom du lieu"></div>' +
         '<div><label>Nombre d\'invités</label><input type="number" name="nb_invites" min="0" max="100000" value="'+esc(e.nb_invites)+'"></div></div>' +
       '<div class="frow full"><div><label>Adresse</label><input type="text" name="adresse" maxlength="300" value="'+esc(e.adresse)+'"></div></div>' +
+      (avecStatut ? '<div class="frow full"><div><label>Contact sur place (visible par les prestataires)</label><input type="text" name="contact_sur_place" maxlength="300" value="'+esc(e.contact_sur_place)+'" placeholder="Ex. : Julie, 06 00 00 00 00"></div></div>' : '') +
       '<div class="frow full"><div><label>Notes</label><textarea name="notes" maxlength="5000">'+esc(e.notes)+'</textarea></div></div>' +
       '<div class="btn-row"><button class="btn primary" type="submit">'+(avecStatut?'Enregistrer':'Créer le dossier')+'</button></div>' +
       '<div class="form-msg" data-msg></div>';
   }
   function lireForm(f){
     var d = {};
-    ['titre','type_evenement','date_debut','heure_debut','date_fin','lieu','adresse','nb_invites','notes','statut'].forEach(function(k){
+    ['titre','type_evenement','date_debut','heure_debut','date_fin','lieu','adresse','nb_invites','notes','statut','contact_sur_place'].forEach(function(k){
       if(f.elements[k]) d[k] = f.elements[k].value.trim();
     });
     return d;
@@ -169,6 +214,8 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
     var m = (e && e.message) || String(e);
     if(/ORGA_MANQUANTE/.test(m)) return 'Complétez d\'abord votre fiche organisateur dans Mon espace.';
     if(/evenements_dates_ok/.test(m)) return 'La date de fin doit être après la date de début.';
+    if(/LIMITE_DECOUVERTE/.test(m)) return 'La formule Découverte permet 3 prestataires par dossier. Pour en inviter plus, demandez le passage en Pro à contact@celeor-agency.com.';
+    if(/email/.test(m) && /check/i.test(m)) return 'L\'adresse e-mail n\'est pas valide.';
     if(/titre/.test(m) && /check/i.test(m)) return 'Le nom de l\'événement doit faire entre 2 et 140 caractères.';
     return 'Enregistrement impossible : ' + m;
   }
@@ -239,8 +286,131 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
             msg(m, 'ok', '✔ Enregistré.'); chargerDossier(id);
           });
         };
-        return chargerJournal(id);
+        EVT = e;
+        initPrestas(id); initTaches(id);
+        return Promise.all([chargerPrestas(id), chargerFormule(e)]).then(function(){ return Promise.all([chargerTaches(id), chargerJournal(id)]); });
       });
+  }
+
+  /* ── Prestataires ── */
+  function lienDe(jeton){ return location.origin + '/mission.html#t=' + jeton; }
+  function boiteLien(jeton){
+    return '<div class="ep-lien"><input type="text" readonly value="'+esc(lienDe(jeton))+'"><button class="btn small" type="button" data-copier>Copier</button></div>' +
+      '<div class="ep-alerte">Copiez ce lien maintenant et envoyez-le au prestataire : il ne s\'affichera plus. En cas de perte, créez un nouveau lien.</div>';
+  }
+  function brancherCopie(root){
+    root.querySelectorAll('[data-copier]').forEach(function(b){ b.onclick = function(){
+      var i = b.parentNode.querySelector('input'); i.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(function(){ b.textContent = 'Copié ✔'; }, function(){ document.execCommand('copy'); b.textContent = 'Copié ✔'; });
+    }; });
+  }
+  function chargerPrestas(id, lienPour, jeton){
+    return sb.from('evenement_prestataires').select(COLS_P).eq('evenement_id', id).order('created_at').then(function(r){
+      if(r.error) throw r.error;
+      PRESTAS = r.data || [];
+      var actifs = PRESTAS.filter(function(p){ return p.statut !== 'retire'; });
+      $('p-liste').innerHTML = PRESTAS.length ? PRESTAS.map(function(p){
+        var lienCoupe = !!p.revoque_le, expire = p.jeton_expire_le && new Date(p.jeton_expire_le) < new Date();
+        var infos = [p.mission, p.arrivee ? 'Arrivée : ' + p.arrivee : '', p.email].filter(Boolean).map(esc).join(' · ');
+        var etatLien = lienCoupe ? 'Lien coupé' : expire ? 'Lien expiré' : (p.derniere_visite ? 'Lien ouvert le ' + new Date(p.derniere_visite).toLocaleString('fr-FR', { dateStyle:'short', timeStyle:'short' }) : 'Lien pas encore ouvert');
+        return '<div class="ep-presta" data-id="'+esc(p.id)+'"><div class="top"><b>'+esc(p.nom)+'</b><span class="badge '+(P_BADGE[p.statut]||'draft')+'">'+esc(P_STATUTS[p.statut]||p.statut)+'</span></div>' +
+          (infos ? '<small>'+infos+'</small>' : '') +
+          (p.statut === 'correction_demandee' && p.message_presta ? '<div class="ep-alerte">Correction demandée : « '+esc(p.message_presta)+' »</div>' : '') +
+          '<small>'+esc(etatLien)+'</small>' +
+          (lienPour === p.id ? boiteLien(jeton) : '') +
+          '<div class="btn-row">' +
+            (p.statut !== 'retire' ? '<button class="btn small" type="button" data-act="lien">Nouveau lien</button>' : '') +
+            (p.statut !== 'retire' && !lienCoupe ? '<button class="btn small" type="button" data-act="couper">Couper le lien</button>' : '') +
+            (p.statut === 'retire' ? '<button class="btn small" type="button" data-act="reintegrer">Réintégrer</button>' : '<button class="btn small danger" type="button" data-act="retirer">Retirer</button>') +
+          '</div></div>';
+      }).join('') : '<div class="empty" style="padding:16px">Aucun prestataire invité pour l\'instant.</div>';
+      brancherCopie($('p-liste'));
+      $('p-liste').querySelectorAll('[data-act]').forEach(function(b){ b.onclick = function(){ actionPresta(id, b.closest('.ep-presta').getAttribute('data-id'), b.getAttribute('data-act'), b); }; });
+      // menu des tâches
+      var sel = $('form-tache').elements.prestataire_id, cur = sel.value;
+      sel.innerHTML = '<option value="">L\'organisation</option>' + actifs.map(function(p){ return '<option value="'+esc(p.id)+'">'+esc(p.nom)+'</option>'; }).join('');
+      sel.value = cur;
+    });
+  }
+  function actionPresta(id, pid, act, btn){
+    var m = $('p-msg'); msg(m, '', '');
+    if(act === 'couper' && !confirmer('Couper le lien ? Le prestataire ne pourra plus ouvrir sa page tant que vous ne créez pas un nouveau lien.')) return;
+    if(act === 'retirer' && !confirmer('Retirer ce prestataire du dossier ? Son lien ne fonctionnera plus.')) return;
+    btn.disabled = true;
+    var pr;
+    if(act === 'lien') pr = sb.rpc('ep_nouveau_lien', { p_prestataire: pid }).then(function(r){ if(r.error) throw r.error; return chargerPrestas(id, pid, r.data); });
+    else if(act === 'couper') pr = sb.rpc('ep_revoquer_lien', { p_prestataire: pid }).then(function(r){ if(r.error) throw r.error; return chargerPrestas(id); });
+    else pr = sb.from('evenement_prestataires').update({ statut: act === 'retirer' ? 'retire' : 'invite' }).eq('id', pid).select('id').then(function(r){ if(r.error) throw r.error; return chargerPrestas(id); });
+    pr.then(function(){ return Promise.all([chargerTaches(id), chargerJournal(id)]); })
+      .catch(function(e){ btn.disabled = false; msg(m, 'err', erreurLisible(e)); });
+  }
+  function confirmer(t){ return window.confirm(t); }
+  function initPrestas(id){
+    var f = $('form-presta');
+    f.onsubmit = function(ev){
+      ev.preventDefault();
+      var d = { nom: f.elements.nom.value.trim(), email: f.elements.email.value.trim(), mission: f.elements.mission.value.trim(),
+                arrivee: f.elements.arrivee.value.trim(), consignes: f.elements.consignes.value.trim() };
+      var m = $('p-msg'), b = f.querySelector('button[type=submit]');
+      if(d.nom.length < 2) return msg(m, 'err', 'Indiquez le nom du prestataire.');
+      b.disabled = true; msg(m, '', 'Création du lien…');
+      sb.rpc('ep_inviter_prestataire', { p_evenement: id, p: d }).then(function(r){
+        b.disabled = false;
+        if(r.error) return msg(m, 'err', erreurLisible(r.error));
+        f.reset(); $('p-ajout').open = false; msg(m, 'ok', '✔ Prestataire invité. Copiez son lien ci-dessous.');
+        chargerPrestas(id, r.data.id, r.data.jeton).then(function(){ return chargerJournal(id); });
+      });
+    };
+  }
+  function chargerFormule(e){
+    return sb.from('ep_formules').select('formule').eq('organisation_id', e.organisation_id).maybeSingle().then(function(r){
+      var f = (r.data && r.data.formule) || 'decouverte';
+      $('p-formule').textContent = f === 'pro' ? 'Formule Pro' : 'Découverte · 3 max';
+      $('p-formule').className = 'badge ' + (f === 'pro' ? 'approved' : 'draft');
+      if(C.isAdmin){
+        $('p-admin').classList.remove('hidden'); $('p-formule-select').value = f;
+        $('p-formule-btn').onclick = function(){
+          var b = this; b.disabled = true;
+          sb.rpc('ep_definir_formule', { p_organisation: e.organisation_id, p_formule: $('p-formule-select').value }).then(function(x){
+            b.disabled = false;
+            if(x.error) return msg($('p-msg'), 'err', erreurLisible(x.error));
+            msg($('p-msg'), 'ok', '✔ Formule mise à jour.'); chargerFormule(e);
+          });
+        };
+      }
+    });
+  }
+
+  /* ── Tâches ── */
+  function chargerTaches(id){
+    return sb.from('evenement_taches').select('id,titre,echeance,statut,prestataire_id').eq('evenement_id', id)
+      .order('echeance', { ascending: true, nullsFirst: false }).order('created_at').then(function(r){
+        var rows = r.data || [];
+        var nomDe = function(pid){ var p = PRESTAS.find(function(x){ return x.id === pid; }); return p ? p.nom : 'Organisation'; };
+        $('t-liste').innerHTML = rows.length ? rows.map(function(t){
+          return '<li class="'+(t.statut === 'fait' ? 'fait' : '')+'"><input type="checkbox" data-t="'+esc(t.id)+'"'+(t.statut === 'fait' ? ' checked' : '')+'><span>'+esc(t.titre)+'</span><small>'+
+            esc(nomDe(t.prestataire_id))+(t.echeance ? ' · '+esc(dateFr(t.echeance)) : '')+'</small></li>';
+        }).join('') : '<li><span class="hint" style="margin:0">Aucune tâche pour l\'instant.</span></li>';
+        $('t-liste').querySelectorAll('[data-t]').forEach(function(c){ c.onchange = function(){
+          c.disabled = true;
+          sb.from('evenement_taches').update({ statut: c.checked ? 'fait' : 'a_faire' }).eq('id', c.getAttribute('data-t')).then(function(){ chargerTaches(id); });
+        }; });
+      });
+  }
+  function initTaches(id){
+    var f = $('form-tache');
+    f.onsubmit = function(ev){
+      ev.preventDefault();
+      var m = f.querySelector('[data-msg]'), b = f.querySelector('button[type=submit]');
+      var d = { evenement_id: id, titre: f.elements.titre.value.trim(), echeance: f.elements.echeance.value || null, prestataire_id: f.elements.prestataire_id.value || null };
+      if(d.titre.length < 2) return msg(m, 'err', 'Indiquez la tâche.');
+      b.disabled = true;
+      sb.from('evenement_taches').insert(d).then(function(r){
+        b.disabled = false;
+        if(r.error) return msg(m, 'err', erreurLisible(r.error));
+        f.elements.titre.value = ''; f.elements.echeance.value = ''; msg(m, '', ''); chargerTaches(id);
+      });
+    };
   }
   function chargerJournal(id){
     return sb.from('evenement_journal').select('action, details, created_at').eq('evenement_id', id).order('created_at', { ascending: false }).limit(50)
@@ -251,6 +421,11 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
           if(j.action === 'creation') txt = 'Dossier créé';
           else if(j.action === 'statut') txt = 'Statut : ' + (STATUTS[j.details.avant]||j.details.avant) + ' → ' + (STATUTS[j.details.apres]||j.details.apres);
           else if(j.action === 'modification') txt = 'Modifié : ' + (j.details.champs||[]).map(function(c){ return CHAMPS[c]||c; }).join(', ');
+          else if(j.action === 'invitation') txt = 'Prestataire invité : ' + j.details.prestataire;
+          else if(j.action === 'nouveau_lien') txt = 'Nouveau lien pour ' + j.details.prestataire;
+          else if(j.action === 'lien_coupe') txt = 'Lien coupé pour ' + j.details.prestataire;
+          else if(j.action === 'reponse_prestataire') txt = j.details.prestataire + (j.details.reponse === 'confirme' ? ' a confirmé sa mission' : ' demande une correction');
+          else if(j.action === 'tache_prestataire') txt = j.details.prestataire + (j.details.fait ? ' a terminé : ' : ' a rouvert : ') + j.details.tache;
           else txt = j.action;
           return '<li><time>'+esc(t)+'</time>'+esc(txt)+'</li>';
         }).join('') : '<li>Aucune activité.</li>';

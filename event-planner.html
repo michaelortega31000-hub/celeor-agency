@@ -144,6 +144,23 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
       </form>
     </div>
     <div class="step-card">
+      <div class="step-head"><h2>Documents</h2><span class="badge draft" id="doc-suppr"></span></div>
+      <p class="hint">PDF, JPG ou PNG, 10 Mo maximum. Les fichiers sont privés : chaque ouverture passe par un lien temporaire.</p>
+      <ul class="ep-taches" id="doc-liste"></ul>
+      <form id="form-doc" novalidate>
+        <div class="frow three"><div><label>Fichier *</label><input type="file" name="fichier" accept="application/pdf,image/jpeg,image/png"></div>
+          <div><label>Partage</label><select name="partage"><option value="organisation">Organisation seulement</option><option value="tous">Tous les prestataires</option><option value="prestataire">Un prestataire</option></select></div>
+          <div><label>Prestataire</label><select name="prestataire_id"><option value="">—</option></select></div></div>
+        <div class="btn-row"><button class="btn small" type="submit">Déposer le document</button></div>
+        <div class="form-msg" data-msg></div>
+      </form>
+      <div id="doc-admin" class="hidden" style="margin-top:14px">
+        <label>Durée de conservation des documents après l'événement (administration)</label>
+        <div class="btn-row" style="margin-top:6px"><input type="number" id="doc-mois" min="1" max="120" style="max-width:110px"> <span class="hint" style="margin:0;align-self:center">mois</span>
+        <button class="btn small" type="button" id="doc-mois-btn">Appliquer</button></div>
+      </div>
+    </div>
+    <div class="step-card">
       <div class="step-head"><h2>Historique</h2></div>
       <ul class="ep-journal" id="journal"></ul>
     </div>
@@ -180,6 +197,9 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
   var P_BADGE = { invite:'submitted', confirme:'approved', correction_demandee:'action_required', retire:'draft' };
   var COLS_P = 'id,nom,email,mission,arrivee,consignes,statut,message_presta,revoque_le,derniere_visite,jeton_expire_le,created_at';
   var EVT = null, PRESTAS = [];
+  var D_STATUTS = { recu:'Reçu', valide:'Validé', a_corriger:'À corriger' };
+  var D_PARTAGE = { organisation:'Organisation seulement', tous:'Tous les prestataires', prestataire:'Prestataire' };
+  var TYPES_OK = ['application/pdf','image/jpeg','image/png'], TAILLE_MAX = 10485760;
 
   function dateFr(d){ if(!d) return 'Date à définir'; var p = d.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
   function nomOrga(o){ return o ? (o.nom_affiche || o.raison_sociale || '') : ''; }
@@ -287,8 +307,8 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
           });
         };
         EVT = e;
-        initPrestas(id); initTaches(id);
-        return Promise.all([chargerPrestas(id), chargerFormule(e)]).then(function(){ return Promise.all([chargerTaches(id), chargerJournal(id)]); });
+        initPrestas(id); initTaches(id); initDocuments(id);
+        return Promise.all([chargerPrestas(id), chargerFormule(e)]).then(function(){ return Promise.all([chargerTaches(id), chargerDocuments(id), chargerJournal(id)]); });
       });
   }
 
@@ -330,6 +350,9 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
       var sel = $('form-tache').elements.prestataire_id, cur = sel.value;
       sel.innerHTML = '<option value="">L\'organisation</option>' + actifs.map(function(p){ return '<option value="'+esc(p.id)+'">'+esc(p.nom)+'</option>'; }).join('');
       sel.value = cur;
+      var sd = $('form-doc').elements.prestataire_id, cd = sd.value;
+      sd.innerHTML = '<option value="">—</option>' + actifs.map(function(p){ return '<option value="'+esc(p.id)+'">'+esc(p.nom)+'</option>'; }).join('');
+      sd.value = cd;
     });
   }
   function actionPresta(id, pid, act, btn){
@@ -412,6 +435,69 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
       });
     };
   }
+  /* ── Documents ── */
+  function taille(o){ return o > 1048576 ? (o/1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(o/1024)) + ' Ko'; }
+  function chargerDocuments(id){
+    sb.rpc('ep_suppression_prevue', { p_evt: id }).then(function(r){
+      $('doc-suppr').textContent = r.data ? 'Suppression prévue le ' + dateFr(r.data) : '';
+    });
+    return sb.from('evenement_documents').select('id,nom,chemin,type_mime,taille,partage,prestataire_id,statut,created_at').eq('evenement_id', id).order('created_at').then(function(r){
+      var rows = r.data || [];
+      var nomDe = function(pid){ var p = PRESTAS.find(function(x){ return x.id === pid; }); return p ? p.nom : 'Prestataire'; };
+      $('doc-liste').innerHTML = rows.length ? rows.map(function(x){
+        var part = x.partage === 'prestataire' ? nomDe(x.prestataire_id) : D_PARTAGE[x.partage];
+        var st = '<select data-doc-statut="'+esc(x.id)+'" style="max-width:130px">' + Object.keys(D_STATUTS).map(function(k){ return '<option value="'+k+'"'+(x.statut===k?' selected':'')+'>'+D_STATUTS[k]+'</option>'; }).join('') + '</select>';
+        return '<li><button class="btn small" type="button" data-doc-ouvrir="'+esc(x.chemin)+'">Ouvrir</button><span>'+esc(x.nom)+'</span><small>'+esc(part)+(x.taille ? ' · '+taille(x.taille) : '')+' · '+esc(dateFr(String(x.created_at).slice(0,10)))+'</small>'+st+'</li>';
+      }).join('') : '<li><span class="hint" style="margin:0">Aucun document pour l\'instant.</span></li>';
+      $('doc-liste').querySelectorAll('[data-doc-ouvrir]').forEach(function(b){ b.onclick = function(){
+        var w = window.open('', '_blank');
+        sb.storage.from('ep-documents').createSignedUrl(b.getAttribute('data-doc-ouvrir'), 120).then(function(s){
+          if(s.error || !s.data){ if(w) w.close(); return msg($('form-doc').querySelector('[data-msg]'), 'err', 'Ouverture impossible : ' + ((s.error && s.error.message) || '')); }
+          if(w) w.location = s.data.signedUrl; else location.href = s.data.signedUrl;
+        });
+      }; });
+      $('doc-liste').querySelectorAll('[data-doc-statut]').forEach(function(c){ c.onchange = function(){
+        c.disabled = true;
+        sb.from('evenement_documents').update({ statut: c.value }).eq('id', c.getAttribute('data-doc-statut')).then(function(){ chargerDocuments(id); chargerJournal(id); });
+      }; });
+    });
+  }
+  function initDocuments(id){
+    var f = $('form-doc');
+    f.onsubmit = function(ev){
+      ev.preventDefault();
+      var m = f.querySelector('[data-msg]'), b = f.querySelector('button[type=submit]'), file = f.elements.fichier.files[0];
+      var partage = f.elements.partage.value, pid = f.elements.prestataire_id.value || null;
+      if(!file) return msg(m, 'err', 'Choisissez un fichier.');
+      if(TYPES_OK.indexOf(file.type) < 0) return msg(m, 'err', 'Formats acceptés : PDF, JPG, PNG.');
+      if(file.size > TAILLE_MAX) return msg(m, 'err', 'Fichier trop lourd : 10 Mo maximum.');
+      if(partage === 'prestataire' && !pid) return msg(m, 'err', 'Choisissez le prestataire.');
+      var propre = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').slice(-80) || 'document';
+      var chemin = id + '/' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + '-' + propre;
+      b.disabled = true; msg(m, '', 'Envoi en cours…');
+      sb.storage.from('ep-documents').upload(chemin, file, { contentType: file.type, upsert: false }).then(function(u){
+        if(u.error) throw u.error;
+        return sb.from('evenement_documents').insert({ evenement_id: id, chemin: chemin, nom: file.name.slice(0, 200), type_mime: file.type, taille: file.size, partage: partage, prestataire_id: partage === 'prestataire' ? pid : null });
+      }).then(function(r){
+        b.disabled = false;
+        if(r.error) throw r.error;
+        f.reset(); msg(m, 'ok', '✔ Document déposé.'); chargerDocuments(id); chargerJournal(id);
+      }).catch(function(e){ b.disabled = false; msg(m, 'err', 'Dépôt impossible : ' + ((e && e.message) || e)); });
+    };
+    if(C.isAdmin){
+      $('doc-admin').classList.remove('hidden');
+      sb.from('ep_reglages').select('valeur').eq('cle', 'conservation_mois').maybeSingle().then(function(r){ $('doc-mois').value = (r.data && r.data.valeur) || 12; });
+      $('doc-mois-btn').onclick = function(){
+        var bb = this; bb.disabled = true;
+        sb.rpc('ep_definir_conservation', { p_mois: parseInt($('doc-mois').value, 10) }).then(function(x){
+          bb.disabled = false;
+          if(x.error) return msg(f.querySelector('[data-msg]'), 'err', x.error.message);
+          msg(f.querySelector('[data-msg]'), 'ok', '✔ Durée de conservation mise à jour.'); chargerDocuments(id);
+        });
+      };
+    }
+  }
+
   function chargerJournal(id){
     return sb.from('evenement_journal').select('action, details, created_at').eq('evenement_id', id).order('created_at', { ascending: false }).limit(50)
       .then(function(r){
@@ -425,6 +511,8 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
           else if(j.action === 'nouveau_lien') txt = 'Nouveau lien pour ' + j.details.prestataire;
           else if(j.action === 'lien_coupe') txt = 'Lien coupé pour ' + j.details.prestataire;
           else if(j.action === 'reponse_prestataire') txt = j.details.prestataire + (j.details.reponse === 'confirme' ? ' a confirmé sa mission' : ' demande une correction');
+          else if(j.action === 'document') txt = 'Document déposé : ' + j.details.nom;
+          else if(j.action === 'document_statut') txt = 'Document ' + j.details.nom + ' : ' + (D_STATUTS[j.details.statut] || j.details.statut);
           else if(j.action === 'tache_prestataire') txt = j.details.prestataire + (j.details.fait ? ' a terminé : ' : ' a rouvert : ') + j.details.tache;
           else txt = j.action;
           return '<li><time>'+esc(t)+'</time>'+esc(txt)+'</li>';

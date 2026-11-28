@@ -472,7 +472,7 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
       if(TYPES_OK.indexOf(file.type) < 0) return msg(m, 'err', 'Formats acceptés : PDF, JPG, PNG.');
       if(file.size > TAILLE_MAX) return msg(m, 'err', 'Fichier trop lourd : 10 Mo maximum.');
       if(partage === 'prestataire' && !pid) return msg(m, 'err', 'Choisissez le prestataire.');
-      var propre = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').slice(-80) || 'document';
+      var propre = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').slice(-80) || 'document';
       var chemin = id + '/' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + '-' + propre;
       b.disabled = true; msg(m, '', 'Envoi en cours…');
       sb.storage.from('ep-documents').upload(chemin, file, { contentType: file.type, upsert: false }).then(function(u){

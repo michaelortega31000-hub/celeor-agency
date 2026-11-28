@@ -72,6 +72,7 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
     <button class="tab" data-tab="reservations">Réservations <span class="n" id="n-res">–</span></button>
     <button class="tab" data-tab="contacts">Contacts <span class="n" id="n-contacts">–</span></button>
     <button class="tab" data-tab="emails">E-mails <span class="n" id="n-emails">–</span></button>
+    <button class="tab" data-tab="evenements">Event planner <span class="n" id="n-evt">–</span></button>
   </div>
 
   <!-- ── Prestataires ── -->
@@ -124,6 +125,12 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
     <div class="card" id="emails-etat" style="margin-bottom:12px"></div>
     <div class="card"><div class="count" id="emails-count"></div><div style="overflow:auto"><table class="table" id="emails-table"></table></div></div>
   </section>
+
+  <!-- ── Event planner (lecture) ── -->
+  <section id="tab-evenements" class="hidden">
+    <p class="hint" style="margin-bottom:12px">Tous les dossiers événement des organisateurs. Cliquez sur « Ouvrir » pour voir le détail, les prestataires invités, les tâches et l'historique, ou pour passer une organisation en formule Pro.</p>
+    <div class="card"><div class="count" id="evt-count"></div><div style="overflow:auto"><table class="table" id="evt-table"></table></div></div>
+  </section>
 </div>
 
 <footer>© 2026 Celeor Agency — <a href="index.html">Retour à l'accueil</a> · <a href="legal.html">Mentions légales &amp; confidentialité</a></footer>
@@ -151,7 +158,7 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
     b.addEventListener('click', function(){
       document.querySelectorAll('#tabs .tab').forEach(function(x){ x.classList.remove('active'); });
       b.classList.add('active');
-      ['prestataires','organisateurs','appels','reservations','contacts','emails'].forEach(function(k){ $('tab-'+k).classList.toggle('hidden', k!==b.dataset.tab); });
+      ['prestataires','organisateurs','appels','reservations','contacts','emails','evenements'].forEach(function(k){ $('tab-'+k).classList.toggle('hidden', k!==b.dataset.tab); });
     });
   });
 
@@ -283,6 +290,24 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
     });
   }
 
+  /* ── Event planner (lecture) ── */
+  var EVT_LIB = { brouillon:'Brouillon', en_preparation:'En préparation', confirme:'Confirmé', termine:'Terminé', annule:'Annulé' };
+  function chargerEvenements(){
+    return sb.from('evenements').select('id,titre,type_evenement,date_debut,lieu,statut,updated_at,organisations(raison_sociale,nom_affiche),evenement_prestataires(statut),evenement_taches(statut)')
+      .order('date_debut', { ascending:true, nullsFirst:false }).then(function(r){
+        var rows = r.error ? [] : (r.data || []);
+        $('n-evt').textContent = rows.length;
+        $('evt-count').textContent = r.error ? 'Lecture impossible : ' + r.error.message : rows.length + ' dossier' + (rows.length>1?'s':'');
+        $('evt-table').innerHTML = '<tr><th>Date</th><th>Événement</th><th>Organisation</th><th>Prestataires</th><th>Tâches</th><th>Statut</th><th>Modifié</th><th></th></tr>' + (rows.length ? rows.map(function(e){
+          var ps = (e.evenement_prestataires||[]).filter(function(p){ return p.statut !== 'retire'; });
+          var conf = ps.filter(function(p){ return p.statut === 'confirme'; }).length, corr = ps.filter(function(p){ return p.statut === 'correction_demandee'; }).length;
+          var ts = e.evenement_taches||[], faites = ts.filter(function(t){ return t.statut === 'fait'; }).length;
+          var o = e.organisations ? (e.organisations.nom_affiche || e.organisations.raison_sociale || '') : '';
+          return '<tr><td>'+d(e.date_debut)+'</td><td>'+esc(e.titre)+(e.lieu?'<br><small>'+esc(e.lieu)+'</small>':'')+'</td><td>'+esc(o)+'</td><td>'+conf+' / '+ps.length+' confirmé'+(conf>1?'s':'')+(corr?'<br><small>'+corr+' correction'+(corr>1?'s':'')+' demandée'+(corr>1?'s':'')+'</small>':'')+'</td><td>'+faites+' / '+ts.length+'</td><td>'+esc(EVT_LIB[e.statut]||e.statut)+'</td><td>'+dt(e.updated_at)+'</td><td><a class="btn small" href="event-planner.html?id='+encodeURIComponent(e.id)+'">Ouvrir</a></td></tr>';
+        }).join('') : '<tr><td colspan="8" class="empty">Aucun dossier pour le moment.</td></tr>');
+      });
+  }
+
   /* ── Réservations / demandes (lecture) ── */
   function chargerDemandes(){
     return sb.from('demandes').select('*').order('created_at', { ascending:false }).then(function(r){
@@ -383,6 +408,7 @@ window.addEventListener('scroll',function(){if(document.getElementById('menu-pan
     C = c; sb = C.sb;
     $('sous-titre').textContent = 'Connectée en tant que ' + C.user.email + '. Les dossiers à traiter apparaissent en premier.';
     chargerEmails().catch(function(){});
+    chargerEvenements().catch(function(){});
     Promise.all([chargerDossiers(), chargerOrganisateurs(), chargerAO(), chargerDemandes(), chargerContacts()])
       .catch(function(e){ $('sous-titre').textContent = 'Erreur de chargement : ' + (e.message||e); });
     setInterval(function(){ chargerDossiers().catch(function(){}); }, 60000);
